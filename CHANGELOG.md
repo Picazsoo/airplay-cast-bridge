@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.1.2
+
+- The Battery optimisation button says clearly that it needs Shizuku (or one adb command from a
+  PC), and every press now shows something. Without Shizuku it opens the explanation with the adb
+  command straight away, instead of trying Android's settings screen, which on Google TV opened
+  and closed again without doing anything. Already off, success and a refused Shizuku permission
+  each show a short message.
+- Overscan-safe margins around the screen (48dp at the sides, 32dp top and bottom), so TVs
+  that crop the picture edges no longer cut off buttons or text.
+- README: tested on the Chromecast with Google TV (HD), 32-bit build. Shizuku or adb listed under
+  Requirements.
+
 ## 1.1.1
 
 First public release. App ID `io.github.picazsoo.airplaybridge`; the versions below were private
