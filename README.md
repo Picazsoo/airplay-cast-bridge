@@ -12,10 +12,18 @@ AirPlay Bridge lets iPhones, iPads and Macs play audio to your Chromecast speake
 
 - An Android TV or Google TV device with Android 9 or newer, connected to the same network as the Cast speakers.
 - A device type the app has a build for:
-  - 32-bit ARM, for example the onn 4K Google TV box, where it is tested
+  - 32-bit ARM, for example the onn 4K Google TV box and the Chromecast with Google TV (HD), where it is tested and works
   - 64-bit ARM, which is built but not yet tested on a device
   - x86_64, for example the Android emulator
 - iPhones and Macs on the same network, with the same multicast/mDNS reachability as for normal AirPlay.
+- To keep it running while the TV is in standby: [Shizuku](#battery-optimisation-with-shizuku) on the TV, or adb from a PC once. Google TV has no settings screen to turn off battery optimisation, so the app can't do it on its own.
+
+### Tested devices
+
+| Device | Build | Result |
+|---|---|---|
+| Chromecast with Google TV (HD) | 32-bit ARM (`armeabi-v7a`) | Works perfectly: finds the Cast speakers and groups, plays from iPhone. Battery optimisation turned off once with adb. |
+| onn 4K Google TV box (Android 14) | 32-bit ARM (`armeabi-v7a`) | Works, used daily. |
 
 ## Install
 
@@ -24,7 +32,7 @@ No PC is needed.
 1. **Get the APK.** Download `airplay-bridge-<version>.apk` from the Releases page, or build it yourself (see Build).
 2. **Install it on the TV.** Any sideloading method works, for example the Downloader app, "Send Files to TV", or a USB stick and a file manager. Android asks once to allow installs from that app.
 3. **Open it once.** Open *AirPlay Bridge* from the TV's app list. After that it starts by itself after every reboot.
-4. **Turn off battery optimisation.** Press *Battery optimisation* in the app until it says "off (good)". This keeps the bridge running while the TV is in standby. Most Google TV builds have no settings screen for it, so the app does it through Shizuku (see below) or with adb from a PC.
+4. **Turn off battery optimisation.** Press *Battery optimisation* in the app until it says "off (good)". This keeps the bridge running while the TV is in standby. **This needs Shizuku (see below) or one adb command from a PC.** Google TV has no settings screen for it, so without either the button can only explain what to do.
 
 ### Battery optimisation with Shizuku
 
@@ -72,7 +80,7 @@ Nothing needs to stay open on the TV.
 | On stop | Leave the Cast app open (the default) or close it when AirPlay stops. |
 | Web settings | Switches the web settings page on or off, and shows its address and a QR code. |
 | Web PIN | Shows the web page's PIN. Pressing it offers *New PIN* and *Turn PIN off* (or *on*). |
-| Battery optimisation | Shows whether Android may put the app to sleep. It should say "off (good)". If not, pressing it fixes it through Shizuku, or explains how. |
+| Battery optimisation | Shows whether Android may put the app to sleep. It should say "off (good)". If not, pressing it fixes it through Shizuku. Without Shizuku it says so and shows the adb command instead. |
 
 Each settings button cycles to the next value when pressed.
 
@@ -124,7 +132,7 @@ The page uses plain HTTP and is meant for your home network only. Switch it off 
 
   | ABI | aircast binary | Tested on |
   |---|---|---|
-  | `armeabi-v7a` (32-bit ARM) | `aircast-linux-arm-static` | onn 4K Google TV box (Android 14, 32-bit userspace) |
+  | `armeabi-v7a` (32-bit ARM) | `aircast-linux-arm-static` | onn 4K Google TV box (Android 14, 32-bit userspace), Chromecast with Google TV (HD) |
   | `arm64-v8a` (64-bit ARM) | `aircast-linux-aarch64-static` | not yet |
   | `x86_64` | `aircast-linux-x86_64-static` | Android 16 emulator |
 

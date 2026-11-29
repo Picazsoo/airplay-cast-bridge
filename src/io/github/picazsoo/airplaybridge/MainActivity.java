@@ -45,7 +45,9 @@ public class MainActivity extends Activity {
         int pad = dp(24);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.HORIZONTAL);
-        root.setPadding(pad, pad, pad, pad);
+        // Overscan-safe margins (Android TV guideline: 5% of the screen, 48dp at the sides and
+        // 27dp top and bottom), so older TVs that crop the picture edges don't cut off content.
+        root.setPadding(dp(48), dp(32), dp(48), dp(32));
         root.setBackgroundColor(Color.rgb(18, 22, 30));
 
         LinearLayout col = new LinearLayout(this);
@@ -142,7 +144,15 @@ public class MainActivity extends Activity {
         if (on) webBtn.requestFocus();
     }
 
-    @Override protected void onResume() { super.onResume(); tick(); }
+    @Override protected void onResume() {
+        super.onResume();
+        tick();
+        if (batterySettingsOpened) {
+            batterySettingsOpened = false;
+            if (ShizukuHelper.dozeExempt(this)) toast("Battery optimisation is now off.");
+            else toast("Android didn't change it. Use Shizuku or the adb command instead.");
+        }
+    }
     @Override protected void onPause() { super.onPause(); h.removeCallbacksAndMessages(null); }
 
     private void tick() { refresh(); h.postDelayed(this::tick, 2000); }
@@ -174,9 +184,10 @@ public class MainActivity extends Activity {
         else {
             String how;
             switch (ShizukuHelper.state(this)) {
-                case READY: how = "tap to fix with Shizuku"; break;
-                case NO_PERMISSION: how = "tap, then allow in Shizuku"; break;
-                default: how = "tap to fix"; break;
+                case READY: how = "press to fix with Shizuku"; break;
+                case NO_PERMISSION: how = "press, then allow in Shizuku"; break;
+                case NOT_RUNNING: how = "start Shizuku first (press for help)"; break;
+                default: how = "needs Shizuku or adb (press for help)"; break;
             }
             battery.setText("Battery optimisation: on, " + how);
         }
@@ -256,49 +267,80 @@ public class MainActivity extends Activity {
 
     /**
      * Gets the app off battery optimisation (the Doze whitelist), so the bridge keeps running in
-     * standby. Uses Shizuku when available; Google TV usually has no settings screen for it.
+     * standby. This needs Shizuku or adb: Google TV has no settings screen for it, and where
+     * Android does offer one it may open and close again without changing anything. Every press
+     * shows something, so the button never looks dead.
      */
     private void fixBattery() {
-        if (ShizukuHelper.dozeExempt(this)) return;
+        if (ShizukuHelper.dozeExempt(this)) {
+            toast("Battery optimisation is already off. Nothing to do.");
+            return;
+        }
         switch (ShizukuHelper.state(this)) {
             case READY:
                 battery.setText("Battery optimisation: fixing…");
                 new Thread(() -> {
                     boolean ok = ShizukuHelper.exemptFromDoze(this);
-                    h.post(() -> { refresh(); if (!ok) shizukuDialog("Shizuku ran the command, but Android still lists the app as optimised. See the log."); });
+                    h.post(() -> {
+                        refresh();
+                        if (ok) toast("Battery optimisation turned off through Shizuku.");
+                        else shizukuDialog("Shizuku ran the command, but Android still lists the app as optimised. See the log.", false);
+                    });
                 }, "shizuku").start();
                 return;
             case NO_PERMISSION:
+                toast("Allow AirPlay Bridge in the Shizuku prompt.");
                 rikka.shizuku.Shizuku.addRequestPermissionResultListener(new rikka.shizuku.Shizuku.OnRequestPermissionResultListener() {
                     @Override public void onRequestPermissionResult(int code, int result) {
                         rikka.shizuku.Shizuku.removeRequestPermissionResultListener(this);
                         if (code == ShizukuHelper.REQUEST_CODE && result == PackageManager.PERMISSION_GRANTED) h.post(MainActivity.this::fixBattery);
-                        else h.post(MainActivity.this::refresh);
+                        else h.post(() -> { refresh(); toast("Shizuku permission was not given, so nothing changed."); });
                     }
                 });
                 rikka.shizuku.Shizuku.requestPermission(ShizukuHelper.REQUEST_CODE);
                 return;
             case NOT_RUNNING:
-                shizukuDialog("Shizuku is installed but not running. Open Shizuku, start it (wireless debugging), then press this button again.");
+                shizukuDialog("Turning off battery optimisation needs Shizuku running (or adb from a PC).\n\n"
+                    + "Shizuku is installed but not running. Open Shizuku, start it (wireless debugging), "
+                    + "then press this button again.\n\n"
+                    + "Or, from a PC: adb shell dumpsys deviceidle whitelist +" + getPackageName(), false);
                 return;
             default:
-                try {
-                    startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
-                        Uri.parse("package:" + getPackageName())));
-                } catch (Exception e) {
-                    shizukuDialog("This TV has no settings screen for it. Two ways to fix it:\n\n"
-                        + "1. Install Shizuku for Android TV (the thedjchi fork, works with the remote and on Android 14+ TVs) "
-                        + "from the QR code / " + ShizukuHelper.TV_FORK_URL + ", start it, then press this button again.\n\n"
-                        + "2. From a PC: adb shell dumpsys deviceidle whitelist +" + getPackageName());
-                }
+                shizukuDialog("Turning off battery optimisation needs Shizuku (or adb from a PC). "
+                    + "Without it Android may put the bridge to sleep when the TV goes into standby, "
+                    + "and AirPlay stops working until the TV wakes up.\n\n"
+                    + "Google TV has no settings screen for this, so pick one of these (only needed once):\n\n"
+                    + "1. Install Shizuku for Android TV (the thedjchi fork, works with the remote and on Android 14+ TVs) "
+                    + "from the QR code / " + ShizukuHelper.TV_FORK_URL + ", start it, then press this button again.\n\n"
+                    + "2. From a PC: adb shell dumpsys deviceidle whitelist +" + getPackageName(), true);
         }
     }
 
-    private void shizukuDialog(String msg) {
+    private void toast(String msg) {
+        android.widget.Toast.makeText(this, msg, android.widget.Toast.LENGTH_LONG).show();
+    }
+
+    /** Set when the user opened Android's own screen, so onResume can say if it changed nothing. */
+    private boolean batterySettingsOpened;
+
+    private void openBatterySettings() {
+        try {
+            startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                Uri.parse("package:" + getPackageName())));
+            batterySettingsOpened = true;
+        } catch (Exception e) {
+            toast("This TV has no settings screen for it. Use Shizuku or the adb command.");
+        }
+    }
+
+    private void shizukuDialog(String msg, boolean offerSystemScreen) {
         AlertDialog.Builder b = new AlertDialog.Builder(this)
-            .setTitle("Battery optimisation")
+            .setTitle("Battery optimisation needs Shizuku")
             .setMessage(msg)
             .setNegativeButton("Close", null);
+        if (offerSystemScreen && new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                Uri.parse("package:" + getPackageName())).resolveActivity(getPackageManager()) != null)
+            b.setNeutralButton("Try Android's screen", (d, w) -> openBatterySettings());
         try {
             android.graphics.Bitmap bm = Qr.encode(ShizukuHelper.TV_FORK_URL).toBitmap(1);
             android.widget.ImageView iv = new android.widget.ImageView(this);
